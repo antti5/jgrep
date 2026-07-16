@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import cmdLineArgs from '@antti5/cmd-line-args';
 import fs from 'fs';
 import zlib from 'zlib';
 
@@ -12,10 +13,8 @@ let matchPath = true;
 let matchValue = false;
 let printJustOne = false;
 let printUniqueOnly = false;
-let printNameProperty = false;
 let printEnclosingObject = false;
 let indentObjects = false;
-let omitFileName = false;
 let ignoreCase = false;
 let lookupIdentifiers = false;
 
@@ -37,7 +36,7 @@ const traverse = o => {
       const path = pathStack.join('.');
 
       let match = false;
-      if (matchPath && matchValue && !(value instanceof Object))
+      if (matchPath && matchValue && !(value instanceof Object)) // TODO: Discard?
          match = path.match(patternPath) && String(value).match(patternValue);
       else if (matchPath)
          match = path.match(patternPath);
@@ -139,106 +138,108 @@ const traverse = o => {
 };
 
 /* Process arguments starting with a dash */
-let args = process.argv.slice(2);
-while (args[0] && args[0].length > 0 && args[0].charAt(0) === '-') {
-   for (const c of args[0].substring(1)) {
-      switch (c) {
-         case 'k':
-            printKey = true;
-            break;
-         case 'v':
-            printValue = true;
-            break;
-         case 'p':
-            printPath = true;
-            break;
-         case 'q':
-            quietMode = true;
-            break;
-         case 'Q':
-            veryQuietMode = true;
-            break;
-         case 'i':
-            ignoreCase = true;
-            break;
-         case 'V':
-            matchPath = false;
-            matchValue = true;
-            break;
-         case 'W':
-            matchPath = true;
-            matchValue = true;
-            break;
-         case 'I':
-            indentObjects = true;
-            break;
-         case '1':
-            printJustOne = true;
-            break;
-         case 'U':
-            printUniqueOnly = true;
-            break;
-         case 'E':
-            printEnclosingObject = true;
-            break;
-         case 'L':
-            lookupIdentifiers = true;
-            break;
-         case 'P':
-            printNameProperty = true;
-            break;
-         case 'F':
-            omitFileName = true;
-            break;
-         default:
-            process.stderr.write(`Unknown flag: ${c}\n`);
-            process.exit(1);
-      }
-   }
-   args.shift();
-}
+// let args = process.argv.slice(2);
+// while (args[0] && args[0].length > 0 && args[0].charAt(0) === '-') {
+//    for (const c of args[0].substring(1)) {
+//       switch (c) {
+//          case 'k':
+//             printKey = true;
+//             break;
+//          case 'v':
+//             printValue = true;
+//             break;
+//          case 'p':
+//             printPath = true;
+//             break;
+//          case 'q':
+//             quietMode = true;
+//             break;
+//          case 'Q':
+//             veryQuietMode = true;
+//             break;
+//          case 'i':
+//             ignoreCase = true;
+//             break;
+//          case 'V':
+//             matchPath = false;
+//             matchValue = true;
+//             break;
+//          case 'W':
+//             matchPath = true;
+//             matchValue = true;
+//             break;
+//          case 'I':
+//             indentObjects = true;
+//             break;
+//          case '1':
+//             printJustOne = true;
+//             break;
+//          case 'U':
+//             printUniqueOnly = true;
+//             break;
+//          case 'E':
+//             printEnclosingObject = true;
+//             break;
+//          case 'L':
+//             lookupIdentifiers = true;
+//             break;
+//          default:
+//             process.stderr.write(`Unknown flag: ${c}\n`);
+//             process.exit(1);
+//       }
+//    }
+//    args.shift();
+// }
 
-if (args.length < 1) {
-   console.log('Usage: jgrep -k -p -v -q -Q -i -V -W -1 -I -U -E -L -F -P <Pattern> [Filenames]');
-   console.log('');
-   console.log('-k\tPrint keys of matching properties');
-   console.log('-p\tPrint key paths of matching properties');
-   console.log('-v\tPrint values of matching properties -- This is the default');
-   console.log('-q\tQuiet mode -- Print only the matching file');
-   console.log('-Q\tQuiet mode -- Print nothing at all');
-   console.log('');
-   console.log('-i\tIgnore case when matching');
-   console.log('-V\tMatch property value instead of property key');
-   console.log('-W\tMatch both property key and value (with two patterns as arguments)');
-   console.log('');
-   console.log('-1\tPrint only one match for each input file');
-   console.log('-I\tPrint object values indented on multiple lines');
-   console.log('-U\tPrint each property value only once for each file');
-   console.log('-E\tPrint the enclosing object of the matching property');
-   console.log('-L\tWhen property keys are printed, print values looked up from files\n\tlisted in environment variable JGREP_ID_FILES');
-   console.log('');
-   console.log('-F\tOmit file name from output');
-   console.log('-P\tInstead of file name, print value of a property identified by\n\tenvironment variable JGREP_PROPERTY');
-   process.exit(1);
-}
+const args = cmdLineArgs(
+   'jgrep',
+   'JSON grep',
+   [
+      // TODO: Pattern
+      { name: 'files', mandatory: true, multiple: true, defaultOption: true },
+      { name: 'key', alias: 'k', type: Boolean, description: 'Print keys of matching properties' },
+      { name: 'path', alias: 'p', type: Boolean, description: 'Print key paths of matching properties' },
+      { name: 'value', alias: 'v', type: Boolean, description: 'Print values of matching properties -- This is the default' },
+      { name: 'file', alias: 'f', type: Boolean, description: 'Print only the matching file name' },
+      { name: 'quiet', alias: 'q', type: Boolean, description: 'Quiet mode -- Print nothing at all' },
+      { name: 'ignoreCase', alias: 'i', type: Boolean, description: 'Ignore case when matching' },
+      { name: 'matchValue', alias: 'V', type: Boolean, description: 'Match property value instead of property key' },
+      // TODO: Discard?
+      { name: 'matchBoth', alias: 'W', type: Boolean, description: 'Match both property key and value (with two patterns as arguments)' },
+      { name: 'one', alias: 'o', type: Boolean, description: 'Print only one match for each input file' },
+      { name: 'indent', alias: 'I', type: Boolean, description: 'Print object values indented on multiple lines' },
+      { name: 'unique', alias: 'U', type: Boolean, description: 'Print each property value only once for each file' },
+      { name: 'enclosing', alias: 'E', type: Boolean, description: 'Print the enclosing object of the matching property' },
+      { name: 'lookup', alias: 'L', type: Boolean, description: 'When property keys are printed, print values looked up from files listed in environment variable JGREP_ID_FILES' }
+   ]
+)
+
+// if (args.length < 1) {
+//    console.log('Usage: jgrep -k -p -v -q -Q -i -V -W -1 -I -U -E -L -F -P <Pattern> [Filenames]');
+//    console.log('');
+//    console.log('-k\tPrint keys of matching properties');
+//    console.log('-p\tPrint key paths of matching properties');
+//    console.log('-v\tPrint values of matching properties -- This is the default');
+//    console.log('-q\tQuiet mode -- Print only the matching file');
+//    console.log('-Q\tQuiet mode -- Print nothing at all');
+//    console.log('');
+//    console.log('-i\tIgnore case when matching');
+//    console.log('-V\tMatch property value instead of property key');
+//    console.log('-W\tMatch both property key and value (with two patterns as arguments)');
+//    console.log('');
+//    console.log('-1\tPrint only one match for each input file');
+//    console.log('-I\tPrint object values indented on multiple lines');
+//    console.log('-U\tPrint each property value only once for each file');
+//    console.log('-E\tPrint the enclosing object of the matching property');
+//    console.log('-L\tWhen property keys are printed, print values looked up from files\n\tlisted in environment variable JGREP_ID_FILES');
+//    process.exit(1);
+// }
 
 if (!printKey && !printPath && !printValue && !quietMode && !veryQuietMode) {
    printValue = true;
 }
 if (printPath && printKey) {
    process.stderr.write('ERROR: Flags -p and -k are mutually exclusive\n');
-   process.exit(1);
-}
-if (printNameProperty && omitFileName) {
-   process.stderr.write('ERROR: Flags -P and -F are mutually exclusive\n');
-   process.exit(1);
-}
-if (quietMode && omitFileName) {
-   process.stderr.write('ERROR: Flags -q and -F are mutually exclusive\n');
-   process.exit(1);
-}
-if (printNameProperty && !process.env.JGREP_PROPERTY) {
-   process.stderr.write('ERROR: -P is given but environment variable JGREP_PROPERTY is not set');
    process.exit(1);
 }
 
@@ -269,11 +270,7 @@ if (lookupIdentifiers) {
 
 
 const processInput = (content, filename = null) => {
-   if (omitFileName)
-      currentFile = null;
-   else if (printNameProperty)
-      currentFile = eval(`content.${process.env.JGREP_PROPERTY}`) || '(undefined)';
-   else if (args.length > 1)
+   if (args.length > 1)
       currentFile = filename;
 
    uniqueValues = {};

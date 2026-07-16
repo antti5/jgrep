@@ -12,5 +12,6 @@
       "jgrep": "jgrep.js"
    },
    "dependencies": {
+      "@antti5/cmd-line-args": "0.1.1"
    }
 }

@@ -1,6 +1,6 @@
 {
    "name": "@antti5/jgrep",
-   "version": "0.1.0",
+   "version": "0.1.1",
    "license": "MIT",
    "author": "Antti Salonen",
    "type": "module",
@@ -12,6 +12,6 @@
       "jgrep": "jgrep.js"
    },
    "dependencies": {
-      "@antti5/cmd-line-args": "0.1.1"
+      "@antti5/cmd-line-args": "0.3.1"
    }
 }

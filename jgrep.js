@@ -4,27 +4,10 @@ import cmdLineArgs from '@antti5/cmd-line-args';
 import fs from 'fs';
 import zlib from 'zlib';
 
-let printPath = false;
-let printKey = false;
-let printValue = false;
-let quietMode = false;
-let veryQuietMode = false;
-let matchPath = true;
-let matchValue = false;
-let printJustOne = false;
-let printUniqueOnly = false;
-let printEnclosingObject = false;
-let indentObjects = false;
-let ignoreCase = false;
-let lookupIdentifiers = false;
-
-let patternPath = null;
-let patternValue = null;
-
+let regex = null;
 const pathStack = [];
 let currentFile = null;
 let uniqueValues = null;
-
 let matchesFound = false;
 
 
@@ -36,17 +19,15 @@ const traverse = o => {
       const path = pathStack.join('.');
 
       let match = false;
-      if (matchPath && matchValue && !(value instanceof Object)) // TODO: Discard?
-         match = path.match(patternPath) && String(value).match(patternValue);
-      else if (matchPath)
-         match = path.match(patternPath);
-      else if (matchValue && !(value instanceof Object))
-         match = String(value).match(patternValue);
+      if (!args.matchValue)
+         match = path.match(regex);
+      else if (args.matchValue && !(value instanceof Object))
+         match = String(value).match(regex);
 
       if (match) {
 
-         /* In very quiet mode we can exit immediately */
-         if (veryQuietMode)
+         /* In quiet mode exit immediately */
+         if (args.quiet)
             process.exit(0);
 
          matchesFound = true;
@@ -55,20 +36,20 @@ const traverse = o => {
 
          /* Print file name, if processing a file */
          if (currentFile)
-            output += currentFile + (printPath || printKey || printValue ? ': ' : '');
+            output += currentFile + (args.key || args.path || args.value ? ': ' : '');
 
          /* Print whole key path, or alternatively just the key. If any part of the path stack
          is a specified identifier, replace the identifier with the respective string in output. */
-         if (printPath || printKey)
+         if (args.key || args.path)
             output +=
-               pathStack.slice(printPath ? 0 : -1).map(s => s in ids ? `<${ids[s]}>`.replaceAll(' ', '_') : s).join('.') +
-               (printValue ? ' = ' : '');
+               pathStack.slice(args.path ? 0 : -1).map(s => s in ids ? `<${ids[s]}>`.replaceAll(' ', '_') : s).join('.') +
+               (args.value ? ' = ' : '');
 
          /* Print the value */
-         if (printValue) {
+         if (args.value) {
 
             /* Use either the enclosing object or the property value */
-            const printedValue = printEnclosingObject ? o : value;
+            const printedValue = args.enclosing ? o : value;
 
             if (printedValue instanceof Object) {
                output += JSON.stringify(
@@ -88,12 +69,12 @@ const traverse = o => {
                      } :
                      null,
 
-                  indentObjects ? 3 : undefined
+                  args.indent ? 3 : undefined
                );
 
                /* When printing an object value on multiple lines, add an empty line after it
                to make the output more readable. */
-               if (indentObjects)
+               if (args.indent)
                   output += '\n';
             }
 
@@ -102,7 +83,7 @@ const traverse = o => {
          }
 
          /* If printing only unique values, store the output and their counts */
-         if (printUniqueOnly && printValue) {
+         if (args.unique && args.value) {
             const stringified = JSON.stringify(value);
             if (stringified in uniqueValues)
                uniqueValues[stringified].count++;
@@ -118,7 +99,7 @@ const traverse = o => {
             process.stdout.write(output + '\n');
 
          /* Return false if only one match is to be printed */
-         if (printJustOne) {
+         if (args.one) {
             pathStack.pop();
             return false;
          }
@@ -137,75 +118,20 @@ const traverse = o => {
    return true;
 };
 
-/* Process arguments starting with a dash */
-// let args = process.argv.slice(2);
-// while (args[0] && args[0].length > 0 && args[0].charAt(0) === '-') {
-//    for (const c of args[0].substring(1)) {
-//       switch (c) {
-//          case 'k':
-//             printKey = true;
-//             break;
-//          case 'v':
-//             printValue = true;
-//             break;
-//          case 'p':
-//             printPath = true;
-//             break;
-//          case 'q':
-//             quietMode = true;
-//             break;
-//          case 'Q':
-//             veryQuietMode = true;
-//             break;
-//          case 'i':
-//             ignoreCase = true;
-//             break;
-//          case 'V':
-//             matchPath = false;
-//             matchValue = true;
-//             break;
-//          case 'W':
-//             matchPath = true;
-//             matchValue = true;
-//             break;
-//          case 'I':
-//             indentObjects = true;
-//             break;
-//          case '1':
-//             printJustOne = true;
-//             break;
-//          case 'U':
-//             printUniqueOnly = true;
-//             break;
-//          case 'E':
-//             printEnclosingObject = true;
-//             break;
-//          case 'L':
-//             lookupIdentifiers = true;
-//             break;
-//          default:
-//             process.stderr.write(`Unknown flag: ${c}\n`);
-//             process.exit(1);
-//       }
-//    }
-//    args.shift();
-// }
 
 const args = cmdLineArgs(
    'jgrep',
    'JSON grep',
    [
-      // TODO: Pattern
-      { name: 'files', mandatory: true, multiple: true, defaultOption: true },
+      { name: 'pattern', positional: true, mandatory: true },
+      { name: 'files', positional: true, multiple: true },
       { name: 'key', alias: 'k', type: Boolean, description: 'Print keys of matching properties' },
       { name: 'path', alias: 'p', type: Boolean, description: 'Print key paths of matching properties' },
-      { name: 'value', alias: 'v', type: Boolean, description: 'Print values of matching properties -- This is the default' },
+      { name: 'value', alias: 'v', type: Boolean, description: 'Print values of matching properties -- The default' },
       { name: 'file', alias: 'f', type: Boolean, description: 'Print only the matching file name' },
       { name: 'quiet', alias: 'q', type: Boolean, description: 'Quiet mode -- Print nothing at all' },
       { name: 'ignoreCase', alias: 'i', type: Boolean, description: 'Ignore case when matching' },
       { name: 'matchValue', alias: 'V', type: Boolean, description: 'Match property value instead of property key' },
-      // TODO: Discard?
-      { name: 'matchBoth', alias: 'W', type: Boolean, description: 'Match both property key and value (with two patterns as arguments)' },
       { name: 'one', alias: 'o', type: Boolean, description: 'Print only one match for each input file' },
       { name: 'indent', alias: 'I', type: Boolean, description: 'Print object values indented on multiple lines' },
       { name: 'unique', alias: 'U', type: Boolean, description: 'Print each property value only once for each file' },
@@ -214,43 +140,20 @@ const args = cmdLineArgs(
    ]
 )
 
-// if (args.length < 1) {
-//    console.log('Usage: jgrep -k -p -v -q -Q -i -V -W -1 -I -U -E -L -F -P <Pattern> [Filenames]');
-//    console.log('');
-//    console.log('-k\tPrint keys of matching properties');
-//    console.log('-p\tPrint key paths of matching properties');
-//    console.log('-v\tPrint values of matching properties -- This is the default');
-//    console.log('-q\tQuiet mode -- Print only the matching file');
-//    console.log('-Q\tQuiet mode -- Print nothing at all');
-//    console.log('');
-//    console.log('-i\tIgnore case when matching');
-//    console.log('-V\tMatch property value instead of property key');
-//    console.log('-W\tMatch both property key and value (with two patterns as arguments)');
-//    console.log('');
-//    console.log('-1\tPrint only one match for each input file');
-//    console.log('-I\tPrint object values indented on multiple lines');
-//    console.log('-U\tPrint each property value only once for each file');
-//    console.log('-E\tPrint the enclosing object of the matching property');
-//    console.log('-L\tWhen property keys are printed, print values looked up from files\n\tlisted in environment variable JGREP_ID_FILES');
-//    process.exit(1);
-// }
+regex = new RegExp(args.pattern, args.ignoreCase ? 'i' : undefined);
 
-if (!printKey && !printPath && !printValue && !quietMode && !veryQuietMode) {
-   printValue = true;
-}
-if (printPath && printKey) {
-   process.stderr.write('ERROR: Flags -p and -k are mutually exclusive\n');
+if (!args.key && !args.path && !args.value && !args.file && !args.quiet)
+   args.value = true;
+
+if (args.path && args.key) {
+   process.stderr.write('ERROR: Flags --path and --key are mutually exclusive\n');
    process.exit(1);
 }
 
-if (matchPath)
-   patternPath = new RegExp(args.shift(), ignoreCase ? 'i' : undefined);
-if (matchValue)
-   patternValue = new RegExp(args.shift(), ignoreCase ? 'i' : undefined);
 
 /* Read identifier files */
 const ids = {};
-if (lookupIdentifiers) {
+if (args.lookup) {
    if (!process.env.JGREP_ID_FILES) {
       process.stderr.write('ERROR: Environment variable JGREP_ID_FILES is not set');
       process.exit(1);
@@ -270,7 +173,7 @@ if (lookupIdentifiers) {
 
 
 const processInput = (content, filename = null) => {
-   if (args.length > 1)
+   if (args.files.length > 1)
       currentFile = filename;
 
    uniqueValues = {};
@@ -303,8 +206,8 @@ const jsonRead = filename => {
 
 try {
    /* Process named input files */
-   if (args.length > 0) {
-      for (const filename of args) {
+   if (args.files.length > 0) {
+      for (const filename of args.files) {
          if (fs.statSync(filename).isDirectory()) {
             console.warn('WARNING: Ignoring directory:', filename);
             continue;

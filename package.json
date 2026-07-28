@@ -1,6 +1,7 @@
 {
    "name": "@antti5/jgrep",
    "version": "0.2.0",
+   "description": "Grep-like tool for JSON",
    "license": "MIT",
    "author": "Antti Salonen",
    "type": "module",

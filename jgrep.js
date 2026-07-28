@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 
-import cmdLineArgs from '@antti5/cmd-line-args';
 import fs from 'fs';
 import zlib from 'zlib';
+import cmdLineArgs from '@antti5/cmd-line-args';
+import { decodeXZ } from 'xz-compat';
+
 
 let regex = null;
 const pathStack = [];
@@ -123,11 +125,11 @@ const args = cmdLineArgs(
    'jgrep',
    'JSON grep',
    [
-      { name: 'pattern', positional: true, mandatory: true },
-      { name: 'files', positional: true, multiple: true },
+      { name: 'pattern', positional: true, mandatory: true, description: 'JavaScript regular expression' },
+      { name: 'files', positional: true, multiple: true, description: 'Files to search -- If none are given standard input is used' },
       { name: 'key', alias: 'k', type: Boolean, description: 'Print keys of matching properties' },
       { name: 'path', alias: 'p', type: Boolean, description: 'Print key paths of matching properties' },
-      { name: 'value', alias: 'v', type: Boolean, description: 'Print values of matching properties -- The default' },
+      { name: 'value', alias: 'v', type: Boolean, description: 'Print values of matching properties -- Default mode' },
       { name: 'file', alias: 'f', type: Boolean, description: 'Print only the matching file name' },
       { name: 'quiet', alias: 'q', type: Boolean, description: 'Quiet mode -- Print nothing at all' },
       { name: 'ignoreCase', alias: 'i', type: Boolean, description: 'Ignore case when matching' },
@@ -190,15 +192,17 @@ const processInput = (content, filename = null) => {
 
 /* Read JSON file and return it as an Object.
 
-If the filename ends with ".gz" or ".br", it is decompressed first. If the filename
-contains ".jsonc", then comments are removed before the JSON is parsed. */
+If the filename ends with ".gz", ".xz" or ".br", it is decompressed first. If the
+filename contains ".jsonc", then comments are removed before the JSON is parsed. */
 
-const jsonRead = filename => {
+const jsonRead = async filename => {
    let input = fs.readFileSync(filename);
    if (filename.endsWith('.gz'))
       input = zlib.gunzipSync(input);
    if (filename.endsWith('.br'))
       input = zlib.brotliDecompressSync(input);
+   if (filename.endsWith('.xz'))
+      input = await decodeXZ(input);
    if (filename.includes('.jsonc'))
       input = input.toString().replaceAll(/\/\*.*?\*\//gs, '').replaceAll(/\/\/.*$/gm, '');
    return JSON.parse(input);
@@ -212,7 +216,7 @@ try {
             console.warn('WARNING: Ignoring directory:', filename);
             continue;
          }
-         processInput(jsonRead(filename), filename);
+         processInput(await jsonRead(filename), filename);
       }
       process.exit(matchesFound ? 0 : 1);
    }
@@ -223,12 +227,14 @@ try {
       for await (const chunk of process.stdin)
          chunks.push(chunk);
 
-      let data = Buffer.concat(chunks);
-      if (data[0] === 0x1f && data[1] === 0x8b)
-         data = zlib.gunzipSync(data);
+      let buf = Buffer.concat(chunks);
+      if (buf.slice(0, 2).equals(Buffer.from('1F8B', 'hex')))
+         buf = zlib.gunzipSync(buf);
+      else if (buf.slice(0, 6).equals(Buffer.from('FD377A585A00', 'hex')))
+         buf = await decodeXZ(buf);
       // Note: Brotli cannot be detected from input stream so it's not handled
 
-      processInput(JSON.parse(data));
+      processInput(JSON.parse(buf));
       process.exit(matchesFound ? 0 : 1);
    }
 
